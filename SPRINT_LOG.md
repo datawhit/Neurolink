@@ -38,23 +38,50 @@ A running record of the Cortex build, one section per sprint. Each sprint captur
 
 ---
 
-## Sprint 1
+## Sprint 1 — Multi-Tenant Foundation _(in progress)_
+
+The hardest sprint: everything depends on tenant isolation being correct. Auth is
+**Clerk** (not Supabase Auth), so RLS uses a Postgres session GUC
+(`app.tenant_id`) rather than `auth.uid()` / `auth.jwt()`. See
+[ADR-0002](./docs/adr/0002-rls-via-session-guc.md).
 
 **Goals**
 
-- _TBD._
+- Drizzle schema for all 8 tables, every tenant-scoped table carrying `tenant_id`.
+- RLS enabled on every table with fail-closed policies keyed on
+  `current_setting('app.tenant_id', true)::uuid`.
+- Tenant-scoped DB helper that runs all queries in a transaction with the GUC set.
+- Clerk org → `tenants` resolution server-side; clients never send `tenant_id`.
+- Tenant-aware app shell with config-driven labels (NYU → "Patients", Demo → "Clients").
+- Seeds for two tenants and an isolation test, wired into CI.
 
 **Done-when**
 
-- _TBD._
+- [ ] Two seeded tenants exist (NYU, Demo).
+- [ ] NYU sidebar reads "Patients"; Demo sidebar reads "Clients".
+- [ ] Isolation test passes (cross-tenant reads → 0 rows; no tenant context → 0 rows).
+- [ ] CI workflow runs the isolation test on PRs.
+- [ ] ADR-0002 exists.
 
 **Notes**
 
-- _TBD._
+- **Environment mode: CODE-ONLY.** `.env.local` is absent, so `DATABASE_URL` /
+  `DIRECT_URL` and Clerk keys are unavailable. All code and migrations are built but
+  **no migration is applied** to any database, and **no authenticated dev session** is
+  started. Exact env required is listed in the final report.
+- No local Postgres/Docker/psql on this machine → the Vitest isolation test cannot run
+  here; it runs in CI (Postgres service container) and locally once a DB URL is set.
+
+_Phase progress:_
+
+- **1A — Drizzle schema:** ✅ Installed drizzle-orm, postgres, @clerk/nextjs (runtime) +
+  drizzle-kit, vitest (dev). Added `drizzle.config.ts` (uses `DIRECT_URL`). Schema for
+  all 8 tables in `src/db/schema.ts`. Generated migration
+  `drizzle/migrations/0000_*.sql` (offline, not applied).
 
 **Retro**
 
-- _TBD._
+- _TBD at sprint close._
 
 ---
 
