@@ -87,6 +87,13 @@ _Phase progress:_
   (`set_config(..., true)`), throws on missing/invalid tenantId. ADR-0002 records the
   Clerk-GUC decision (no `auth.uid()`/`auth.jwt()`). Migration generated but **not
   applied** (no DB).
+- **1C — Clerk org → tenant resolution:** ✅ `ClerkProvider` wraps the root layout;
+  `src/middleware.ts` runs `clerkMiddleware()`. Server resolves the tenant from the
+  authenticated Clerk **active organization** only (`src/server/tenant.ts` →
+  `getCurrentTenantId()` / `withCurrentTenant()`); the client never sends `tenant_id`.
+  Org→tenant mapping uses a `SECURITY DEFINER` SQL function
+  (`drizzle/migrations/0002_tenant_resolver.sql`) so the lookup works before tenant
+  context exists without weakening RLS. `tsc --noEmit` clean.
 
 **Retro**
 

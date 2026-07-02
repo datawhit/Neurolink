@@ -31,6 +31,13 @@ export interface TenantDb {
   client: postgres.Sql;
   /** Run `fn` inside a transaction scoped to `tenantId` via the app.tenant_id GUC. */
   withTenant: <T>(tenantId: string, fn: (tx: TenantTx) => Promise<T>) => Promise<T>;
+  /**
+   * Map a Clerk organization id to its tenant id, or null if none is provisioned.
+   * Uses the SECURITY DEFINER function `cortex_resolve_tenant_id` so it works before any
+   * tenant context exists (RLS on `tenants` would otherwise hide the row). This is the
+   * one lookup that legitimately runs outside a tenant scope.
+   */
+  resolveTenantByOrg: (clerkOrgId: string) => Promise<string | null>;
   /** Close the connection pool. */
   close: () => Promise<void>;
 }
@@ -61,7 +68,14 @@ export function createTenantDb(
     });
   }
 
-  return { db, client, withTenant, close: () => client.end() };
+  async function resolveTenantByOrg(clerkOrgId: string): Promise<string | null> {
+    const rows = await db.execute<{ id: string | null }>(
+      sql`select cortex_resolve_tenant_id(${clerkOrgId}) as id`,
+    );
+    return rows[0]?.id ?? null;
+  }
+
+  return { db, client, withTenant, resolveTenantByOrg, close: () => client.end() };
 }
 
 // ── App-wide singleton bound to DATABASE_URL (pooled connection) ──────────────
@@ -87,4 +101,9 @@ export function withTenant<T>(
   fn: (tx: TenantTx) => Promise<T>,
 ): Promise<T> {
   return getTenantDb().withTenant(tenantId, fn);
+}
+
+/** Map a Clerk organization id to its tenant id (or null). See TenantDb.resolveTenantByOrg. */
+export function resolveTenantByOrg(clerkOrgId: string): Promise<string | null> {
+  return getTenantDb().resolveTenantByOrg(clerkOrgId);
 }
