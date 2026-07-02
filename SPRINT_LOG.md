@@ -94,6 +94,14 @@ _Phase progress:_
   Org→tenant mapping uses a `SECURITY DEFINER` SQL function
   (`drizzle/migrations/0002_tenant_resolver.sql`) so the lookup works before tenant
   context exists without weakening RLS. `tsc --noEmit` clean.
+- **1D — Tenant config, labels, app shell:** ✅ Pure label module (`src/lib/labels.ts`,
+  `DEFAULT_LABELS` + `resolveLabels`), server config with defaults + per-request cache
+  (`src/server/config.ts`, `DEFAULT_TENANT_CONFIG` / `getTenantContext`), and a
+  `<Label entity="clients" form="plural" />` server component. App shell:
+  `Sidebar` (Dashboard, Clients/Patients, Records/Cases, Pipeline, Risk, Settings — the
+  first two config-driven), `TopBar` (active tenant name, Clerk `OrganizationSwitcher` +
+  `UserButton`), composed in `src/app/(app)/layout.tsx` with a dashboard page.
+  `tsc --noEmit` clean.
 
 **Retro**
 
