@@ -78,6 +78,15 @@ _Phase progress:_
   drizzle-kit, vitest (dev). Added `drizzle.config.ts` (uses `DIRECT_URL`). Schema for
   all 8 tables in `src/db/schema.ts`. Generated migration
   `drizzle/migrations/0000_*.sql` (offline, not applied).
+- **1B — RLS + tenant-scoped client:** ✅ Hand-authored RLS migration
+  `drizzle/migrations/0001_tenant_rls.sql` (registered in the journal) that `ENABLE`s and
+  `FORCE`s RLS on all 8 tables with fail-closed policies keyed on
+  `nullif(current_setting('app.tenant_id', true), '')::uuid`. `tenants` is restricted by
+  `id`, everything else by `tenant_id`. Added `withTenant(tenantId, fn)` in
+  `src/db/client.ts`: runs all queries in a transaction with the GUC set
+  (`set_config(..., true)`), throws on missing/invalid tenantId. ADR-0002 records the
+  Clerk-GUC decision (no `auth.uid()`/`auth.jwt()`). Migration generated but **not
+  applied** (no DB).
 
 **Retro**
 
