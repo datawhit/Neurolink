@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  isolation:
+    name: Tenant isolation
+    runs-on: ubuntu-latest
+
+    # Throwaway Postgres for migrations + the RLS isolation test.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cortex_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      # Migrations run as the superuser/owner (RLS is FORCE'd, so even the owner is
+      # constrained for data queries; the SECURITY DEFINER resolver is owned by it).
+      DIRECT_URL: postgres://postgres:postgres@localhost:5432/cortex_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run migrations
+        run: pnpm db:migrate
+
+      - name: Create non-superuser app role + grants
+        # RLS is bypassed by superuser/BYPASSRLS roles, so the test must connect as a
+        # restricted role. psql ships on the GitHub-hosted ubuntu runner.
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d cortex_test -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if not exists (select from pg_roles where rolname = 'cortex_app') then
+              create role cortex_app login password 'cortex_app';
+            end if;
+          end
+          $$;
+          grant usage on schema public to cortex_app;
+          grant select, insert, update, delete on all tables in schema public to cortex_app;
+          grant execute on all functions in schema public to cortex_app;
+          SQL
+
+      - name: Run isolation test
+        env:
+          # Non-superuser role → RLS is enforced. Never DATABASE_URL, so prod is untouched.
+          TEST_DATABASE_URL: postgres://cortex_app:cortex_app@localhost:5432/cortex_test
+        run: pnpm test
